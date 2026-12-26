@@ -1,10 +1,10 @@
-# HD texture patcher for re[in]comp (Windows, Global)
+# HD texture patcher for re[in]comp and Bunker
 
-An add-on for the Windows player of [re\[in\]comp](https://github.com/veritr1x/reincomp), which runs NieR Re[in]carnation on PC using [Bunker](https://github.com/veritr1x/bunker) as its server. It needs an existing re[in]comp installation and doesn't work with other versions of the game.
+Installs the [HD texture packs](https://nierblackbox.pages.dev/textures/) for [re\[in\]comp](https://github.com/veritr1x/reincomp) and [Bunker](https://github.com/veritr1x/bunker) directly on a Windows PC, instead of through the server.
 
-For users who run Bunker or re[in]comp as a server and play from more than one device. This is a separate project, not part of either one.
+Packs added to a server are downloaded by every device that connects to it, including phones and the Steam Deck. Use this patcher if you play on several devices and only want HD textures on your PC. It doesn't change the server or your other devices.
 
-Installs the [NieR Re\[in\]carnation HD texture packs](https://nierblackbox.pages.dev/textures/) on a Windows PC instead of on the server. Packs added to the server are downloaded by every device that connects to it, including phones and the Steam Deck. This patcher converts them and puts them directly in the PC player's cache. The server and your other devices aren't changed.
+Requires the Global version of re[in]comp for Windows.
 
 - Converts the textures in advance, instead of the first time the game loads them
 - Optional BC7 compression: about half the disk space and a quarter of the video memory for most textures, with slight quality loss. Takes about as long as without compression.
