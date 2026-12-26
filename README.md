@@ -32,7 +32,7 @@ Run it on each PC that should have HD textures. If you only play on one PC, foll
 | Story art | 5.6 GB | 9.6 GB | 18 GB |
 | **Total** | **40.6 GB** | **74.3 GB** | **about 140 GB** |
 
-The downloads are smaller because they use a phone texture format (ASTC) that the PC player can't use directly. They can be deleted after the packs are installed.
+The downloads are smaller because they use a phone texture format (ASTC) that the PC player can't use directly. You can delete them after installing, but you need them again to remove a single pack or change its compression. Removing all packs works without them.
 
 ## BC7 comparison
 
