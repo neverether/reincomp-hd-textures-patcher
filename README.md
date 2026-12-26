@@ -21,6 +21,23 @@ With BC7, all five packs need about 75 GB of disk space and take about 25 minute
 
 Run it on each PC that should have HD textures. If you only play on one PC, follow the instructions on the HD textures page instead.
 
+## BC7 comparison
+
+One texture from each pack. Each image is a 256x256 pixel crop at 2x, taken from the part of the texture that BC7 changed most.
+
+| Uncompressed | BC7 |
+|---|---|
+| **UI** (library artwork): 3.9 MB on disk, 16.8 MB video memory | 1.9 MB on disk, 4.2 MB video memory |
+| ![UI texture, uncompressed](images/ui-uncompressed.png) | ![UI texture, BC7](images/ui-bc7.png) |
+| **Characters** (costume): 9.7 MB on disk, 22.4 MB video memory | 4.8 MB on disk, 5.6 MB video memory |
+| ![Characters texture, uncompressed](images/characters-uncompressed.png) | ![Characters texture, BC7](images/characters-bc7.png) |
+| **Field** (machinery): 8.1 MB on disk, 22.4 MB video memory | 4.2 MB on disk, 5.6 MB video memory |
+| ![Field texture, uncompressed](images/field-uncompressed.png) | ![Field texture, BC7](images/field-bc7.png) |
+| **Battle** (enemy scales): 12.9 MB on disk, 22.4 MB video memory | 5.1 MB on disk, 5.6 MB video memory |
+| ![Battle texture, uncompressed](images/battle-uncompressed.png) | ![Battle texture, BC7](images/battle-bc7.png) |
+| **Story art** (story scene): 7.5 MB on disk, 16.8 MB video memory | 3.6 MB on disk, 4.2 MB video memory |
+| ![Story art texture, uncompressed](images/story-art-uncompressed.png) | ![Story art texture, BC7](images/story-art-bc7.png) |
+
 ## How it works
 
 The game downloads its original phone files from the server. The first time it loads one, the player converts it for PC and saves the result in `.bunker-player\data\desktop-bundles-v2`, named after the SHA-256 checksum of the original file. After that, it opens the converted copy.
