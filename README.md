@@ -17,9 +17,22 @@ Requires the Global version of re[in]comp for Windows.
 2. Put `HD-Textures.cmd`, `HD-Textures.py` and `HD-Textures-checksums.json` next to the game's `.exe`.
 3. Close the game, run `HD-Textures.cmd` and follow the prompts.
 
-With BC7, all five packs need about 75 GB of disk space and take about 25 minutes on a Core i7-12700K.
+All five packs take about 25 minutes on a Core i7-12700K.
 
 Run it on each PC that should have HD textures. If you only play on one PC, follow the instructions on the HD textures page instead.
+
+## Disk space
+
+| Pack | Download | BC7 | Uncompressed (estimate) |
+|---|---|---|---|
+| UI | 10.1 GB | 19.2 GB | 35 GB |
+| Characters | 5.7 GB | 10.3 GB | 19 GB |
+| Field | 8.6 GB | 15.8 GB | 32 GB |
+| Battle | 10.5 GB | 19.4 GB | 36 GB |
+| Story art | 5.6 GB | 9.6 GB | 18 GB |
+| **Total** | **40.6 GB** | **74.3 GB** | **about 140 GB** |
+
+The downloads are smaller because they use a phone texture format (ASTC) that the PC player can't use directly. They can be deleted after the packs are installed.
 
 ## BC7 comparison
 
