@@ -8,8 +8,8 @@ game's .exe, close the game and double-click HD-Textures.cmd. It asks for the fo
 (UI.zip, Characters.zip and so on), which packs to add and whether to compress them.
 
 How it works: the player converts each game file when it is first loaded and keeps
-the result in .bunker-player/data/desktop-bundles-v2. This script writes converted
-HD files to that cache under the same names. No other game files are changed. When a
+the result in a cache folder in .bunker-player/data. This script writes converted HD
+files to that folder under the same names. No other game files are changed. When a
 pack is removed, the player converts the original files again.
 
 Cached files are named after the SHA-256 checksum of the original game file.
@@ -36,13 +36,15 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 PLAYER = HERE / ".bunker-player"
-CACHE = PLAYER / "data" / "desktop-bundles-v2"
-RECORD = CACHE / "hd-textures.txt"  # installed files: name, type and MD5, pack ID
+CACHE = None  # the player's cache folder, set at startup
+RECORD = "hd-textures.txt"  # in the cache folder; installed files: name, type and MD5, pack ID
 CHECKSUMS = HERE / "HD-Textures-checksums.json"
 SMALL = 512 * 512  # pixels; textures up to this size are not compressed because the loss is most visible there
-GROWTH = {"mixed": 1.9, "rgba": 3.7}  # approximate size of a converted pack relative to the pack
-KINDS = {"mixed": "BC7", "rgba": "uncompressed"}
+GROWTH = {"mixed": 1.9, "dxt": 1.1, "rgba": 3.7}  # approximate size of a converted pack relative to the pack
+DXT_GROWTH = {"nier-hd-ui": 1.7, "nier-hd-story": 2}  # these have more textures that DXT leaves uncompressed
+KINDS = {"mixed": "BC7", "dxt": "DXT", "rgba": "uncompressed"}
 SPARE = 3e9  # minimum free disk space in bytes
+sys.path[:0] = [str(PLAYER / "game"), str(PLAYER / "pods" / "packages")]  # the player's converter and its libraries
 
 
 # Conversion, run in worker processes
@@ -113,7 +115,6 @@ def worker():
     full_speed()
     answers, sys.stdout = sys.stdout, sys.stderr
     sys.dont_write_bytecode = True
-    sys.path[:0] = [str(PLAYER / "game"), str(PLAYER / "pods" / "packages")]
     import desktop_bundles
     import etcpak
     plain, quality = desktop_bundles.convert_texture, etcpak.BC7CompressBlockParams()
@@ -121,20 +122,27 @@ def worker():
     quality.m_perceptual = False
     quality.m_max_partitions = 1  # over three times as fast as the default of 64, with similar quality
 
-    def convert(texture):
-        """Convert to RGBA with the player's own code, then compress larger textures to BC7 if selected."""
+    def convert(texture, *_):  # since 1.12.0 the player also passes its own compression setting
+        """Convert to RGBA with the player's own code, then compress if selected."""
         if not plain(texture):
             return False
-        faces = texture.m_ImageCount  # 6 for a cubemap
-        if kind == "rgba" or texture.m_Width * texture.m_Height * faces <= SMALL:
+        width, height, faces = texture.m_Width, texture.m_Height, texture.m_ImageCount  # 6 faces for a cubemap
+        if kind == "rgba" or kind == "mixed" and width * height * faces <= SMALL:
+            return True
+        if kind == "dxt" and (texture.m_MipCount < 2 or width % 4 or height % 4):  # the same rule as the player
             return True
         source, levels, at = bytes(texture.image_data), [], 0
+        if kind == "mixed":
+            texture.m_TextureFormat, compress = 25, lambda *level: etcpak.compress_bc7(*level, quality)  # BC7
+        elif source[3::4].count(255) == len(source) // 4:
+            texture.m_TextureFormat, compress = 10, etcpak.compress_bc1  # DXT1, no transparency
+        else:
+            texture.m_TextureFormat, compress = 12, etcpak.compress_bc3  # DXT5
         for _ in range(faces):
             for i in range(texture.m_MipCount):
-                w, h = max(1, texture.m_Width >> i), max(1, texture.m_Height >> i)
-                levels.append(etcpak.compress_bc7(*blocks(source[at:at + w * h * 4], w, h), quality))
+                w, h = max(1, width >> i), max(1, height >> i)
+                levels.append(compress(*blocks(source[at:at + w * h * 4], w, h)))
                 at += w * h * 4
-        texture.m_TextureFormat = 25  # BC7
         texture.image_data = b"".join(levels)
         texture.m_CompleteImageSize = len(texture.image_data) // faces
         texture.save()
@@ -177,7 +185,7 @@ def convert_all(jobs, sizes):
     todo = collections.deque(sorted(jobs, key=lambda job: -sizes[job[3]]))
     done, running, stopping, change = queue.Queue(), set(), False, threading.Condition()
     room, used = 0.6 * free_memory(), 0
-    command = [sys.executable, __file__, "--worker"]
+    command = [sys.executable, __file__, "--worker", str(CACHE)]
     quiet = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)  # keeps the PC responsive
 
     def need(job):
@@ -244,18 +252,64 @@ def convert_all(jobs, sizes):
 
 # Packs and installed files
 
-def read_record():
+def find_cache():
+    """Return the cache folder the player uses."""
+    import desktop_bundles
+    folders = getattr(desktop_bundles, "CACHE_DIRECTORIES", None)
+    if not folders:  # before 1.12.0
+        return PLAYER / "data" / desktop_bundles.CACHE_DIRECTORY
+    # Since 1.12.0 there are two, selected by Display > Texture compression in Pod Programs.
+    try:
+        host = json.loads((PLAYER / "data" / "launcher.json").read_text("utf-8")).get("serverHost") or ""
+    except (OSError, ValueError, AttributeError):
+        host = ""
+    # With a server on another computer, the player uses that server's display settings instead.
+    remote = host.strip().lower() not in ("", "localhost", "127.0.0.1")
+    settings = PLAYER / "data" / ("remote" if remote else "") / "pods" / "display.conf"
+    text = settings.read_text("utf-8", "replace") if settings.is_file() else ""
+    return PLAYER / "data" / folders["texture_compression=off" not in text.replace(" ", "").splitlines()]
+
+
+def read_record(folder=None):
     """Return the installed files as {name: [type and MD5, pack ID]}."""
-    if not RECORD.is_file():
+    record = (folder or CACHE) / RECORD
+    if not record.is_file():
         return {}
-    rows = (line.split() for line in RECORD.read_text().splitlines())
+    rows = (line.split() for line in record.read_text().splitlines())
     return {row[0]: row[1:] for row in rows if len(row) == 3}
+
+
+def install(source, name, row, record):
+    """Move a converted file into the cache and record it."""
+    from desktop_bundles import retry_shared_file
+    # In this order, a stop at any point leaves the file missing, and it is converted again.
+    retry_shared_file((CACHE / name).unlink, True)
+    record.write(f"{name} {' '.join(row)}\n")
+    retry_shared_file(os.replace, source, CACHE / name)
+
+
+def move_installed():
+    """Move the HD textures here if the player used its other cache folder when they were added."""
+    folders = [CACHE.with_name("desktop-bundles-v2"), CACHE.with_name("desktop-bundles-v3")]  # same file format
+    if CACHE not in folders:
+        return
+    folders.remove(CACHE)
+    old = folders[0]
+    files = {name: row for name, row in read_record(old).items() if (old / name).is_file()}
+    if files:
+        print(f"The player now uses a different cache folder. Moving {len(files)} HD files to it...")
+        try:
+            with (CACHE / RECORD).open("a", buffering=1) as record:
+                for name, row in files.items():
+                    install(old / name, name, row, record)
+        except OSError as error:
+            sys.exit(f"Not all files could be moved. Close the game and run this again. ({error})")
+    (old / RECORD).unlink(missing_ok=True)
 
 
 def find_packs(where):
     """Read the texture packs in a folder and its direct subfolders."""
     files = [where] if where.is_file() else sorted([*where.glob("*.zip"), *where.glob("*/*.zip")])
-    sys.path[:0] = [str(PLAYER / "game"), str(PLAYER / "pods" / "packages")]
     from desktop_bundles import converted_cache_key
     known, packs = json.loads(CHECKSUMS.read_text()), []
     for file in files:
@@ -299,7 +353,11 @@ def state(pack):
 
 
 def space(packs, kind):
-    return GROWTH[kind] * sum(pack["sizes"][job[3]] for pack in packs for job in missing(pack, kind))
+    total = 0
+    for pack in packs:
+        growth = DXT_GROWTH.get(pack["id"], GROWTH[kind]) if kind == "dxt" else GROWTH[kind]
+        total += growth * sum(pack["sizes"][job[3]] for job in missing(pack, kind))
+    return total
 
 
 def gigabytes(size):
@@ -344,7 +402,6 @@ def add(pack, kind):
     if not jobs:
         print(f"{pack['name']} is already added ({KINDS[kind]}).")
         return True
-    from desktop_bundles import retry_shared_file
     for part in CACHE.glob("*.winbundle*.part"):  # left over from an interrupted run
         part.unlink(missing_ok=True)
     sizes = pack["sizes"]
@@ -353,7 +410,7 @@ def add(pack, kind):
     count = written = in_a_row = turn = 0
     errors, stopped = [], ""
     print("Large files can take several minutes each. The percentage is by size, not number of files.")
-    with RECORD.open("a", buffering=1) as record:
+    with (CACHE / RECORD).open("a", buffering=1) as record:
         results = convert_all(jobs, sizes)
         for result in results:
             if result:
@@ -361,10 +418,7 @@ def add(pack, kind):
                 count, read = count + 1, read + sizes[job[3]]
                 if isinstance(answer, int):
                     try:
-                        # In this order, a stop at any point leaves the file missing, and it is converted again.
-                        retry_shared_file((CACHE / job[4]).unlink, True)
-                        record.write(f"{job[4]} {kind}-{job[3]} {pack['id']}\n")
-                        retry_shared_file(os.replace, CACHE / (job[4] + ".part"), CACHE / job[4])
+                        install(CACHE / (job[4] + ".part"), job[4], [f"{kind}-{job[3]}", pack["id"]], record)
                     except OSError as error:
                         answer = f"{job[2]}: {error}"
                 if isinstance(answer, int):
@@ -416,9 +470,9 @@ def remove(ids=None):
             except OSError:  # in use by the game
                 failed += 1
         kept[name] = row
-    part = RECORD.with_suffix(".part")
+    part = (CACHE / RECORD).with_suffix(".part")
     part.write_text("".join(f"{name} {' '.join(row)}\n" for name, row in kept.items()))
-    os.replace(part, RECORD)
+    os.replace(part, CACHE / RECORD)
     print(f"Removed {count} files. The game will use its original textures again.")
     if failed:
         print(f"{failed} files could not be removed because they are in use. Close the game and try again.")
@@ -472,18 +526,23 @@ Compress the textures?
      see. Icons and other small images (up to 512x512) stay uncompressed, because
      the loss is most visible on those.
 
-  2  Uncompressed, needs about {gigabytes(space(packs, "rgba"))}
-     Same image quality as the pack. Uses four times the video memory, which may
-     cause stuttering on graphics cards with little memory.
+  2  DXT, needs about {gigabytes(space(packs, "dxt"))}
+     What the player uses for its own textures since version 1.12.0. The smallest
+     option, and takes about half as long as the others, but the quality loss is
+     easier to see. Like in the player, some menu images and illustrations stay
+     uncompressed.
 
-Both take about the same time. To change this later, add the packs again and choose
-the other option.
-Type 1 or 2, or press Enter for 1.""")
+  3  Uncompressed, needs about {gigabytes(space(packs, "rgba"))}
+     Same image quality as the pack. Uses four times the video memory of BC7, which
+     may cause stuttering on graphics cards with little memory.
+
+To change this later, add the packs again and choose another option.
+Type 1, 2 or 3, or press Enter for 1.""")
     while True:
         answer = input("> ").strip()
-        if answer in ("", "1", "2"):
-            return "rgba" if answer == "2" else "mixed"
-        print("Type 1 or 2.")
+        if answer in ("", "1", "2", "3"):
+            return list(KINDS)[int(answer or 1) - 1]
+        print("Type 1, 2 or 3.")
 
 
 UNDO = """
@@ -494,12 +553,15 @@ The game will then use its original textures again."""
 
 
 def main():
+    global CACHE
     print("HD texture patcher for re[in]comp (Windows, Global)\nClose the game before continuing.")
     if not (PLAYER / "game" / "WindowsPlayer.exe").is_file():
         sys.exit("No game data found in this folder. Start the game once, then run this again.")
     if not CHECKSUMS.is_file():
         sys.exit(f"{CHECKSUMS.name} is missing. Put it in the same folder as this script.")
+    CACHE = find_cache()
     CACHE.mkdir(parents=True, exist_ok=True)
+    move_installed()
     packs = ask_packs()
     while packs:
         print()
@@ -538,7 +600,11 @@ def main():
 
 if __name__ == "__main__":
     try:
-        worker() if sys.argv[1:] == ["--worker"] else main()
+        if sys.argv[1:2] == ["--worker"]:
+            CACHE = Path(sys.argv[2])
+            worker()
+        else:
+            main()
     except (KeyboardInterrupt, EOFError):
         print("\nStopped. Finished files are kept. Run this again to continue.", flush=True)
         os._exit(1)  # exit without waiting for threads; the workers stop by themselves
