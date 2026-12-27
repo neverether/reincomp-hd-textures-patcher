@@ -2,7 +2,7 @@
 
 Installs the [HD texture packs](https://nierblackbox.pages.dev/textures/) for [re\[in\]comp](https://github.com/veritr1x/reincomp) and [Bunker](https://github.com/veritr1x/bunker) directly on a Windows PC, instead of through the server.
 
-Packs added to a server are downloaded by every device that connects to it, including phones and the Steam Deck. Use this patcher if you play on several devices and only want HD textures on your PC. It doesn't change the server or your other devices.
+Packs added to a server are downloaded by every device that connects to it, including phones and the Steam Deck. Use this patcher if you only want HD textures on your PC, or if you want them compressed. It doesn't change the server or your other devices.
 
 Requires the Global version of re[in]comp for Windows.
 
@@ -19,7 +19,9 @@ Requires the Global version of re[in]comp for Windows.
 
 All five packs take about 25 minutes on a Core i7-12700K.
 
-Run it on each PC that should have HD textures. If you only play on one PC, follow the instructions on the HD textures page instead.
+Run it on each PC that should have HD textures.
+
+It also works if the server and the game are on the same PC. Adding the packs in Pod Programs is simpler, but the textures are then stored uncompressed and converted the first time the game loads them. Don't use both for the same packs, because the game would use the server's version.
 
 ## Disk space
 
