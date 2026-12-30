@@ -43,6 +43,7 @@ SMALL = 512 * 512  # pixels; textures up to this size are not compressed because
 GROWTH = {"mixed": 1.9, "dxt": 1.1, "rgba": 3.7}  # approximate size of a converted pack relative to the pack
 DXT_GROWTH = {"nier-hd-ui": 1.7, "nier-hd-story": 2}  # these have more textures that DXT leaves uncompressed
 KINDS = {"mixed": "BC7", "dxt": "DXT", "rgba": "uncompressed"}
+FOLDERS = "desktop-bundles-v2", "desktop-bundles-v3", "desktop-bundles-v4"  # HD files can be moved between these
 SPARE = 3e9  # minimum free disk space in bytes
 sys.path[:0] = [str(PLAYER / "game"), str(PLAYER / "pods" / "packages")]  # the player's converter and its libraries
 
@@ -129,8 +130,9 @@ def worker():
         width, height, faces = texture.m_Width, texture.m_Height, texture.m_ImageCount  # 6 faces for a cubemap
         if kind == "rgba" or kind == "mixed" and width * height * faces <= SMALL:
             return True
-        if kind == "dxt" and (texture.m_MipCount < 2 or width % 4 or height % 4):  # the same rule as the player
-            return True
+        if kind == "dxt" and (texture.m_MipCount < 2 or width % 4 or height % 4  # the same rules as the player
+                              or texture.m_Name.startswith("Lightmap-") and texture.m_Name.endswith("_comp_light")):
+            return True  # DXT gives dark lightmaps a green tint
         source, levels, at = bytes(texture.image_data), [], 0
         if kind == "mixed":
             texture.m_TextureFormat, compress = 25, lambda *level: etcpak.compress_bc7(*level, quality)  # BC7
@@ -289,22 +291,24 @@ def install(source, name, row, record):
 
 
 def move_installed():
-    """Move the HD textures here if the player used its other cache folder when they were added."""
-    folders = [CACHE.with_name("desktop-bundles-v2"), CACHE.with_name("desktop-bundles-v3")]  # same file format
-    if CACHE not in folders:
-        return
-    folders.remove(CACHE)
-    old = folders[0]
-    files = {name: row for name, row in read_record(old).items() if (old / name).is_file()}
-    if files:
-        print(f"The player now uses a different cache folder. Moving {len(files)} HD files to it...")
-        try:
-            with (CACHE / RECORD).open("a", buffering=1) as record:
-                for name, row in files.items():
-                    install(old / name, name, row, record)
-        except OSError as error:
-            sys.exit(f"Not all files could be moved. Close the game and run this again. ({error})")
-    (old / RECORD).unlink(missing_ok=True)
+    """Move the HD textures here if the player used another cache folder when they were added."""
+    for old in sorted(CACHE.parent.glob("desktop-bundles-v*")):
+        if old == CACHE:
+            continue
+        files = {name: row for name, row in read_record(old).items() if (old / name).is_file()}
+        if files and not {CACHE.name, old.name} <= set(FOLDERS):
+            print("This version of the player is newer than the patcher, so the installed HD textures were not moved to\n"
+                  "its new cache folder. Check for a new version of the patcher.")
+            return
+        if files:
+            print(f"The player now uses a different cache folder. Moving {len(files)} HD files to it...")
+            try:
+                with (CACHE / RECORD).open("a", buffering=1) as record:
+                    for name, row in files.items():
+                        install(old / name, name, row, record)
+            except OSError as error:
+                sys.exit(f"Not all files could be moved. Close the game and run this again. ({error})")
+        (old / RECORD).unlink(missing_ok=True)
 
 
 def find_packs(where):
@@ -336,11 +340,18 @@ def find_packs(where):
     return packs
 
 
+def label(job, kind):
+    """Return the type and MD5 to record for a file."""
+    # Files with lightmaps were first converted without the exception for them. The 2 marks the corrected ones.
+    fixed = "2" if kind == "dxt" and job[2].startswith("3d)background)unique)") else ""
+    return f"{kind}{fixed}-{job[3]}"
+
+
 def missing(pack, kind):
     """Return the pack's files that are not installed in this format."""
     record, present = read_record(), set(os.listdir(CACHE))
     return [(*job, kind) for name, job in pack["jobs"].items()
-            if name not in present or record.get(name) != [f"{kind}-{job[3]}", pack["id"]]]
+            if name not in present or record.get(name) != [label(job, kind), pack["id"]]]
 
 
 def state(pack):
@@ -418,7 +429,7 @@ def add(pack, kind):
                 count, read = count + 1, read + sizes[job[3]]
                 if isinstance(answer, int):
                     try:
-                        install(CACHE / (job[4] + ".part"), job[4], [f"{kind}-{job[3]}", pack["id"]], record)
+                        install(CACHE / (job[4] + ".part"), job[4], [label(job, kind), pack["id"]], record)
                     except OSError as error:
                         answer = f"{job[2]}: {error}"
                 if isinstance(answer, int):

@@ -66,5 +66,5 @@ The patcher converts the files from the HD packs in the same way and saves them 
 
 - **Downloads:** the game still downloads the original files, but they are stored in a different folder and don't overwrite the HD textures.
 - **Removing packs:** the patcher deletes its files, and the player converts the originals again when it needs them.
-- **New cache folder:** updating the player from 1.11.0 or changing **Display → Texture compression** changes the cache folder. Run the patcher again to move the HD textures there.
+- **New cache folder:** some player updates, and changing **Display → Texture compression**, change the cache folder. Run the patcher again to move the HD textures there.
 - **Changed files:** if the server sends a different version of a file, for example because the HD packs were also added there, its checksum no longer matches. The player then converts and uses the server's version.
